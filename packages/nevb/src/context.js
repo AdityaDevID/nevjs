@@ -241,7 +241,10 @@ export class Context {
 
 export function toResponse(c, out, status, headers) {
   if (out instanceof Response) return out;
-  if (out === null || out === undefined) return c._make(null, status ?? 204, {}, headers);
+  // An explicitly set status (c.status(...)) wins over the 204 default —
+  // otherwise notFound/onError handlers that only set a status and return
+  // nothing would silently turn 404s and 500s into 204 "success".
+  if (out === null || out === undefined) return c._make(null, status ?? c._status ?? 204, {}, headers);
   if (typeof out === 'string') return c.text(out, status, headers);
   if (out instanceof ReadableStream || out instanceof Blob || out instanceof ArrayBuffer || ArrayBuffer.isView(out)) {
     return c._make(out, status, { 'content-type': out.type || 'application/octet-stream' }, headers);

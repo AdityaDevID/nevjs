@@ -160,7 +160,10 @@ export class Scene3D extends Scene {
     };
     const horizontal = (axis, delta) => {
       if (delta === 0) return;
-      const n = Math.max(1, Math.ceil(Math.abs(delta) / 0.2));
+      // Sample spacing must not exceed the mover's own size on this axis,
+      // or a thin mover can jump a thin wall between samples (tunneling).
+      const stepMax = Math.min(0.2, Math.max(0.01, axis === 'x' ? s.x : s.z));
+      const n = Math.max(1, Math.ceil(Math.abs(delta) / stepMax));
       const stepLen = delta / n;
       for (let i = 0; i < n; i++) {
         const nx = axis === 'x' ? p.x + stepLen : p.x;
@@ -185,7 +188,8 @@ export class Scene3D extends Scene {
     horizontal('z', dz);
 
     if (dy !== 0) {
-      const n = Math.max(1, Math.ceil(Math.abs(dy) / 0.25));
+      const stepMaxY = Math.min(0.25, Math.max(0.01, s.y));
+      const n = Math.max(1, Math.ceil(Math.abs(dy) / stepMaxY));
       const stepLen = dy / n;
       for (let i = 0; i < n; i++) {
         const ny = p.y + stepLen;
@@ -247,7 +251,9 @@ export class Scene3D extends Scene {
         const b = items[j];
         if (b.b.min.x > a.b.max.x) break;
         if (a.e.dead || b.e.dead) continue;
-        if (a.b.intersectsBox(b.b)) {
+        // Dispatch against FRESH boxes, not the broadphase snapshot: an
+        // onCollide handler may have moved an entity earlier in this pass.
+        if (a.e.box.intersectsBox(b.e.box)) {
           a.e.onCollide(b.e);
           b.e.onCollide(a.e);
           a.e.emit('collide', b.e);

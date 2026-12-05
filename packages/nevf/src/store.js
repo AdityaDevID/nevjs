@@ -62,7 +62,14 @@ const handler = {
     const oldLength = isArr ? target.length : 0;
     if (had && Object.is(old, value) && !(isArr && key === 'length')) return true;
     batch(() => {
-      target[key] = value;
+      if (key === '__proto__') {
+        // Plain assignment would invoke the prototype setter and mutate
+        // the raw object's prototype instead of storing an own data key
+        // (a real hazard when a store is filled from parsed JSON).
+        Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+      } else {
+        target[key] = value;
+      }
       const n = nodeOf(target);
       const s = n.keys.get(key);
       if (s) bump(s);
@@ -136,7 +143,12 @@ export function snapshot(store) {
     if (!isWrappable(v)) return v;
     const out = Array.isArray(v) ? [] : {};
     seen.set(v, out);
-    for (const k of Object.keys(v)) out[k] = copy(v[k]);
+    for (const k of Object.keys(v)) {
+      // Same __proto__ trap as the set trap: plain assignment would set
+      // the copy's prototype instead of an own key.
+      if (k === '__proto__') Object.defineProperty(out, k, { value: copy(v[k]), writable: true, enumerable: true, configurable: true });
+      else out[k] = copy(v[k]);
+    }
     return out;
   };
   return copy(store);

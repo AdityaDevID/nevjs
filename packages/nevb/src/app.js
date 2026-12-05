@@ -1,4 +1,5 @@
 import { Context, toResponse } from './context.js';
+import { acceptUpgrade } from './ws.js';
 import { HttpError, STATUS_TEXT } from './http-error.js';
 import { compile, matchSegs, splitPath } from './router.js';
 
@@ -41,8 +42,71 @@ export class App {
   constructor(options = {}) {
     this.options = { trustProxy: false, maxBodySize: 1024 * 1024, exposeErrors: false, silent: false, ...options };
     this.entries = [];
+    this.wsRoutes = [];
     this.errorHandler = defaultError;
     this.notFoundHandler = defaultNotFound;
+  }
+
+  // Register a WebSocket route (RFC 6455, see ws.js). The handler receives
+  // (conn, { params, request }) once the upgrade completes. Returns a route
+  // handle with the live `clients` set and a broadcast() helper.
+  ws(path, handler, options = {}) {
+    if (typeof handler !== 'function') throw new TypeError('app.ws() expects a handler function');
+    const route = {
+      path,
+      segs: compile(path),
+      handler,
+      options,
+      clients: new Set(),
+      broadcast(data, except = null) {
+        let sent = 0;
+        for (const client of route.clients) {
+          if (client !== except && client.send(data)) sent++;
+        }
+        return sent;
+      },
+    };
+    this.wsRoutes.push(route);
+    return route;
+  }
+
+  // Complete a WebSocket upgrade for a raw Node req/socket pair (the
+  // 'upgrade' event of an http.Server). listen() wires this automatically;
+  // call it yourself when you create the HTTP server by hand. Returns the
+  // connection, or null when no route matched / the handshake failed.
+  handleUpgrade(req, socket, head) {
+    let pathname;
+    try {
+      pathname = new URL(req.url, 'http://localhost').pathname;
+    } catch {
+      socket.destroy();
+      return null;
+    }
+    const parts = splitPath(pathname);
+    for (const route of this.wsRoutes) {
+      const params = matchSegs(route.segs, parts);
+      if (!params) continue;
+      const conn = acceptUpgrade(req, socket, head, {
+        params,
+        maxPayload: route.options.maxPayload ?? this.options.maxBodySize,
+        protocols: route.options.protocols,
+      });
+      if (!conn) return null;
+      route.clients.add(conn);
+      conn.on('close', () => route.clients.delete(conn));
+      try {
+        route.handler(conn, { params, request: req });
+      } catch (err) {
+        if (!this.options.silent) console.error('[nevb] ws handler failed:', err);
+        conn.terminate();
+      }
+      return conn;
+    }
+    try {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    } catch { /* ignore */ }
+    socket.destroy();
+    return null;
   }
 
   use(...args) {
@@ -99,7 +163,12 @@ export class App {
     }
 
     const run = async (i) => {
-      if (i >= chain.length) return toResponse(c, await this.notFoundHandler(c));
+      if (i >= chain.length) {
+        // Falling off the chain means "not found": preset 404 so a custom
+        // notFound handler that returns nothing still answers 404.
+        if (c._status === undefined) c._status = 404;
+        return toResponse(c, await this.notFoundHandler(c));
+      }
       const item = chain[i];
       c.params = item.params;
       let called = false;
@@ -147,6 +216,11 @@ export class App {
       res = await run(0);
     } catch (err) {
       try {
+        // Preset the error status so a log-only onError handler (returns
+        // undefined) still answers 500 / the HttpError status, not 204.
+        if (c._status === undefined) {
+          c._status = err instanceof HttpError || (Number.isInteger(err?.status) && err.status >= 400 && err.status < 600) ? err.status : 500;
+        }
         res = toResponse(c, await this.errorHandler(err, c));
       } catch (err2) {
         console.error('[nevb] error handler failed:', err2);

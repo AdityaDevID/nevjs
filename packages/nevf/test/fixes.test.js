@@ -10,7 +10,7 @@ globalThis.document = dom.window.document;
 const {
   signal, computed, createSelector, effect, createRoot, h, render, hydrate,
   Router, navigate, setLocation, useQuery,
-  createStore, snapshot, persisted,
+  createStore, snapshot, persisted, resource, matchPath,
 } = await import('../src/index.js');
 
 const mount = (vnode) => {
@@ -251,5 +251,54 @@ describe('feature: createSelector', () => {
     assert.equal(isSel(3), false);
     selected.set(3);
     assert.equal(isSel(3), true);
+  });
+});
+
+describe('fix 0.8.0: computed disposed while dirty stays dead', () => {
+  test('reading a disposed computed does not resubscribe it', () => {
+    const s = signal(1);
+    let runs = 0;
+    let c;
+    const disposeRoot = createRoot((dispose) => {
+      c = computed(() => (runs++, s() * 2));
+      return dispose;
+    });
+    assert.equal(c(), 2);
+    assert.equal(runs, 1);
+    s.set(5); // computed is now dirty but unread
+    disposeRoot();
+    assert.equal(c(), 2, 'disposed computed returns its last value');
+    assert.equal(runs, 1, 'and never recomputes');
+    s.set(7);
+    assert.equal(c(), 2);
+    assert.equal(runs, 1);
+  });
+});
+
+describe('fix 0.8.0: store __proto__ is an own data key', () => {
+  test('assigning __proto__ through the store does not mutate the prototype', () => {
+    const [state] = createStore({ a: 1 });
+    state.__proto__ = { polluted: 'yes' };
+    assert.equal({}.polluted, undefined);
+    assert.equal(state.polluted, undefined);
+    assert.ok(Object.keys(snapshot(state)).includes('__proto__'));
+    assert.deepEqual(snapshot(state).__proto__, { polluted: 'yes' });
+  });
+});
+
+describe('fix 0.8.0: resource refetch rejects on fetcher error', () => {
+  test('await refetch() throws the fetcher error (and still sets error state)', async () => {
+    const r = resource(async () => { throw new Error('network down'); }, { immediate: false });
+    await assert.rejects(() => r.refetch(), /network down/);
+    assert.equal(r.error()?.message, 'network down');
+    assert.equal(r.loading(), false);
+  });
+});
+
+describe('fix 0.8.0: matchPath wildcard must match the pattern tail', () => {
+  test('segments after * are still checked', () => {
+    assert.equal(matchPath('/files/*rest/more', '/files/a/b'), null);
+    assert.deepEqual(matchPath('/files/*rest/more', '/files/a/more'), { rest: 'a' });
+    assert.deepEqual(matchPath('/files/*rest', '/files/a/b'), { rest: 'a/b' });
   });
 });

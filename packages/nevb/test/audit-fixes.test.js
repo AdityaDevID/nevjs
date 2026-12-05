@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  App, v, cors, session, verifyPassword, hashPassword, signJWT, verifyJWT,
+  App, v, cors, session, verifyPassword, hashPassword, signJWT, verifyJWT, cacheControl,
 } from '../src/index.js';
 
 const SECRET = 'a-very-long-test-secret-value';
@@ -384,5 +384,70 @@ describe('feature: keyAuth middleware', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(await json(res), { id: 'client-7' });
     assert.equal((await app.request('/x', { headers: { authorization: 'ApiKey bad' } })).status, 401);
+  });
+});
+
+describe('audit 0.8.0: router backtracking (wildcard & optional mid-pattern)', () => {
+  test('segments after a wildcard must still match', async () => {
+    const app = new App({ silent: true });
+    app.get('/files/*/edit', (c) => c.json({ star: c.params['*'] }));
+    const ok = await app.request('/files/a/edit');
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await json(ok), { star: 'a' });
+    assert.equal((await app.request('/files/a/delete')).status, 404);
+    assert.equal((await app.request('/files/a/b/c')).status, 404);
+  });
+
+  test('trailing wildcard still captures the whole remainder', async () => {
+    const app = new App({ silent: true });
+    app.get('/static/*', (c) => c.json({ star: c.params['*'] }));
+    const r = await app.request('/static/css/site.css');
+    assert.deepEqual(await json(r), { star: 'css/site.css' });
+  });
+
+  test('optional param mid-pattern may be skipped', async () => {
+    const app = new App({ silent: true });
+    app.get('/a/:x?/b', (c) => c.json({ x: c.params.x ?? null }));
+    assert.deepEqual(await json(await app.request('/a/5/b')), { x: '5' });
+    assert.deepEqual(await json(await app.request('/a/b')), { x: null });
+  });
+});
+
+describe('audit 0.8.0: undefined results honor the explicit status', () => {
+  test('custom notFound that only sets c.status(404) answers 404, not 204', async () => {
+    const app = new App({ silent: true });
+    app.notFound((c) => { c.status(404); });
+    assert.equal((await app.request('/missing')).status, 404);
+  });
+
+  test('log-only onError answers 500, not 204', async () => {
+    const app = new App({ silent: true });
+    app.onError(() => {});
+    app.get('/boom', () => { throw new Error('kaboom'); });
+    assert.equal((await app.request('/boom')).status, 500);
+  });
+});
+
+describe('audit 0.8.0: cacheControl does not override the handler', () => {
+  test("a handler's c.header('cache-control', 'no-store') survives the middleware", async () => {
+    const app = new App({ silent: true });
+    app.use(cacheControl({ maxAge: 60 }));
+    app.get('/private', (c) => { c.header('cache-control', 'no-store'); return c.text('secret'); });
+    const r = await app.request('/private');
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+  });
+});
+
+describe('audit 0.8.0: validate object defaults are per-parse', () => {
+  test('mutating one parse result does not leak into later parses', () => {
+    const schema = v.object({
+      prefs: v.object({ tags: v.array(v.string()) }).default({ tags: [] }),
+    });
+    const a = schema.safeParse({});
+    const b = schema.safeParse({});
+    assert.notEqual(a.value.prefs, b.value.prefs);
+    a.value.prefs.tags.push('INJECTED');
+    const c = schema.safeParse({});
+    assert.deepEqual(c.value.prefs, { tags: [] });
   });
 });

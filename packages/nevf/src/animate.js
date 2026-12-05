@@ -563,6 +563,7 @@ function isKeyframeItem(v) {
 
 function buildTrack(target, index, total, prop, rawSpec, baseDuration, baseEase) {
   let spec = rawSpec;
+  let implicitFrom = true;
   if (typeof spec === 'function') spec = spec(target, index, total);
 
   const resolveTo = (rawTo, prevParsed) => {
@@ -615,6 +616,7 @@ function buildTrack(target, index, total, prop, rawSpec, baseDuration, baseEase)
     let from;
     let to;
     if (Array.isArray(spec)) {
+      implicitFrom = false; // [from, to] eksplisit: jangan pernah ditangkap ulang
       to = resolveTo(spec[1], parseValue(spec[0]));
       [from, to] = unifyPair(parseValue(spec[0]), to);
     } else {
@@ -633,6 +635,7 @@ function buildTrack(target, index, total, prop, rawSpec, baseDuration, baseEase)
     target,
     prop,
     segments,
+    implicitFrom,
     length: last ? last.start + last.dur : 0,
     delay: 0,
     apply: makeApplier(target, prop),
@@ -891,6 +894,10 @@ class Playable {
       this._cancelled = false;
       this._begun = true;
       this._newFinished();
+    } else if (this._dir === -1 && !this._begun && this._playhead === 0) {
+      // Same case play() handles: reversing a fresh animation must start
+      // from the end bound, not finish instantly at the start value.
+      this._playhead = this._startBound();
     }
     if (!this._playing) {
       this._playing = true;
@@ -970,6 +977,20 @@ class Animation extends Playable {
     for (const tr of this._tracks) renderTrack(tr, t - tr.delay);
   }
 
+  // Re-read each track's implicit "from" from the target's CURRENT value.
+  // Timelines call this when a child first renders: a child built up front
+  // captured its from at build time, so a sequential child would otherwise
+  // start from a stale value instead of the state the previous child left.
+  // Tracks with an explicit [from, to] are never recaptured.
+  _recaptureFrom() {
+    for (const tr of this._tracks) {
+      if (!tr.implicitFrom) continue;
+      const seg = tr.segments[0];
+      if (!seg) continue;
+      [seg.from, seg.to] = unifyPair(captureFrom(tr.target, tr.prop, seg.to), seg.to);
+    }
+  }
+
   _restoreOriginals() {
     for (const restore of this._originals) restore();
   }
@@ -999,10 +1020,21 @@ class Timeline extends Playable {
     return this.duration;
   }
 
-  _renderAt(t) {
+  _renderAt(t, iteration = 0) {
+    if (iteration !== this._lastIter) {
+      this._lastIter = iteration;
+      for (const ch of this.children) ch.begun = false;
+    }
     for (const ch of this.children) {
       const local = t - ch.offset;
-      if (ch.anim._isSet && local < 0) continue; // set() belum waktunya: jangan timpa nilai
+      // A child that has not started yet must not render at all: rendering
+      // it at p=0 would stamp its build-time "from" values over whatever an
+      // earlier child is currently producing on the same property.
+      if (local < 0) continue;
+      if (!ch.begun) {
+        ch.begun = true;
+        ch.anim._recaptureFrom?.();
+      }
       ch.anim._renderAt(local, 0);
     }
   }
@@ -1026,13 +1058,17 @@ class Timeline extends Playable {
   }
 
   _addChild(anim, position) {
+    // The timeline owns the child's clock from here on: a standalone
+    // animate() instance autoplays on its own ticker and would keep
+    // animating (and fighting the timeline) if it were not paused.
+    anim.pause();
     const offset = this._resolvePosition(position);
     const span = anim._span();
     // Konstruktor anak me-render keadaan awalnya; untuk anak berdurasi 0
     // (set()) itu berarti nilai akhir — render ulang tepat sebelum posisi
     // mulainya agar nilai baru diterapkan hanya saat timeline mencapainya.
     anim._renderAt(-1, 0);
-    this.children.push({ anim, offset });
+    this.children.push({ anim, offset, begun: false });
     this._lastChild = { offset, span };
     const end = offset + span;
     if (end > this.duration) this.duration = end;

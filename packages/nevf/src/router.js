@@ -108,22 +108,26 @@ function segmentsOf(pattern) {
 export function matchPath(pattern, pathname) {
   const segs = segmentsOf(pattern);
   const parts = pathname.split('/').filter(Boolean).map(safeDecode);
-  const params = {};
-  let i = 0;
-  for (const s of segs) {
+  // Backtracking, like nevb's matcher: a wildcard does not have to be the
+  // last segment — segments after it must still match the path's tail.
+  const walk = (si, pi, params) => {
+    if (si === segs.length) return pi === parts.length ? params : null;
+    const s = segs[si];
     if (s.t === 'wild') {
-      params[s.name] = parts.slice(i).join('/');
-      return params;
+      for (let take = parts.length - pi; take >= 0; take--) {
+        const r = walk(si + 1, pi + take, { ...params, [s.name]: parts.slice(pi, pi + take).join('/') });
+        if (r) return r;
+      }
+      return null;
     }
-    if (i >= parts.length) return null;
+    if (pi >= parts.length) return null;
     if (s.t === 'static') {
-      if (parts[i] !== s.v) return null;
-    } else {
-      params[s.name] = parts[i];
+      if (parts[pi] !== s.v) return null;
+      return walk(si + 1, pi + 1, params);
     }
-    i++;
-  }
-  return i === parts.length ? params : null;
+    return walk(si + 1, pi + 1, { ...params, [s.name]: parts[pi] });
+  };
+  return walk(0, 0, {});
 }
 
 export function sortRoutes(routes, getPattern = (r) => r.path ?? r.pattern ?? r) {

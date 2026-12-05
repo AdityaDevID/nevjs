@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.8.0 — NevB 0.5.0 WebSocket + audit correctness kedua (23 temuan)
+Dua bagian besar: **NevB akhirnya punya WebSocket** (fitur yang paling absen dari backend-nya), dan **audit menyeluruh kedua** atas kelima paket — 23 temuan baru yang semuanya direproduksi dulu sebelum diperbaiki, dikunci dengan tes regresi. **460 tes lulus (35 baru)**.
+
+**NevB (`@adityadevid/nevb` 0.5.0)**
+- **Baru: WebSocket (RFC 6455) dari nol, tanpa dependensi** — `app.ws(path, handler, { maxPayload, protocols })` dengan pola rute `:param`; `listen()` memasang handler `upgrade` otomatis (`app.handleUpgrade(req, socket, head)` tersedia untuk server HTTP manual). Codec frame lengkap: masking wajib dari klien (tanpa mask → close 1002), fragmentasi & penyusunan ulang pesan, ping → pong otomatis, close handshake dua arah, batas `maxPayload` (close 1009), negosiasi subprotocol. `conn`: `send` (teks/biner), `ping`, `close`, `terminate`, event `message/close/error/pong`, `params`, `readyState`; handle rute menyediakan `clients` dan `broadcast(data, except?)`. Ekspor baru: `WebSocketConnection`, `acceptKey`, `WS_READY_STATE` + deklarasi TypeScript.
+- **Router kini backtracking**: wildcard di tengah pola (`/files/*/edit`) tidak lagi menelan sisa pola (sebelumnya berubah menjadi catch-all diam-diam — berbahaya bila pola semacam itu dipasangi middleware otorisasi), dan param opsional di tengah pola (`/a/:x?/b`) kini benar-benar bisa dilewati.
+- **Status eksplisit tidak lagi tertelan 204**: handler/`notFound`/`onError` yang hanya memanggil `c.status(...)` lalu mengembalikan `undefined` kini dihormati — `notFound` kustom menjawab 404, `onError` log-only menjawab 500 (atau status `HttpError`), bukan lagi 204 "sukses" yang diam.
+- **`cacheControl()` tidak lagi menimpa `Cache-Control` milik handler** yang diset via `c.header()` (header itu hidup di `c._headers` sampai merge akhir, jadi pemeriksaan lama tidak melihatnya) — handler yang menandai respons `no-store` kini benar-benar tidak bisa di-cache.
+- **`validate`: default objek/array di-clone per parse** (`structuredClone`) — sebelumnya referensi yang sama dibagikan ke semua parse, jadi mutasi data tervalidasi satu request bocor ke request berikutnya.
+
+**NevF (`@adityadevid/nevf` 0.6.0)**
+- **`reverse()` pada animasi baru kini memutar mundur dari akhir** (sebelumnya langsung "selesai" di nilai awal — kasus khusus yang sudah ditangani `play()` tapi terlewat di `reverse()`).
+- **Timeline kini memiliki jam anak sepenuhnya**: instance `animate()` yang ditambahkan ke timeline di-pause dari ticker-nya sendiri (sebelumnya anak autoplay tetap beranimasi sendiri dan berebut nilai dengan timeline).
+- **Anak timeline yang belum mulai tidak lagi menimpa nilai anak sebelumnya**: render p=0 dengan nilai "from" saat build dihilangkan; sebagai gantinya nilai "from" implisit **ditangkap ulang dari nilai target saat ini** ketika anak pertama kali mulai (from eksplisit `[from, to]` tidak pernah ditangkap ulang) — tween sekuensial pada properti yang sama kini berantai mulus seperti Anime.js.
+- **`computed` yang di-dispose saat dirty tetap mati**: `refresh()` tidak lagi membangkitkan & me-resubscribe computed yang sudah di-dispose.
+- **Store: assignment `__proto__` kini disimpan sebagai own data key** (bukan memutasi prototype objek mentah) — termasuk di dalam `snapshot()`; relevan saat store diisi dari JSON hasil parse.
+- **`resource().refetch()` kini me-reject saat fetcher gagal**, sesuai kontrak tipe `Promise<T>` (error tetap diterbitkan di signal `error`; fetch otomatis pertama tetap ditelan agar tidak menjadi unhandled rejection).
+- **`matchPath` NevF**: wildcard di tengah pola kini juga harus mencocokkan ekor pola (perbaikan yang sama seperti router NevB).
+
+**Nev (`@adityadevid/nevjs` 0.8.0)**
+- **Chain API: `next()` ganda kini melempar** seperti App NevB — sebelumnya handler akhir (dan efek sampingnya: insert/charge/email ganda) berjalan dua kali.
+- **Header `Allow` pada 405/OPTIONS kini lengkap**: `GET, POST, DELETE, HEAD, OPTIONS` — HEAD memang dilayani via handler GET dan OPTIONS dijawab layer ini sendiri (RFC 9110). Satu tes lama yang mengunci nilai lama diperbarui.
+- **POST ke halaman tanpa action kini mendapat halaman 404 HTML** situs, bukan JSON 404 mentah dari NevB (mis. form yang terkirim ke URL salah).
+- **CLI `parseArgs`**: nilai flag pendek menempel (`-p8080`) kini diparse sebagai flag (sebelumnya diperlakukan sebagai nama folder proyek); `--` kini menjadi pemisah akhir-opsi standar.
+- **`nev build` tahan symlink cycle**: satu symlink melingkar (`ln -s .. loop`) di pohon proyek dilewati, tidak lagi menggagalkan seluruh build dengan `ELOOP` mentah; symlink menggantung juga dilewati.
+
+**NevG (`@adityadevid/nevg` 0.4.0)**
+- **`moveAndCollide` tidak lagi menembus dinding tipis**: jarak sampling kini dibatasi ukuran mover per sumbu (tetap maks 4px) — mover 2px tidak bisa lagi melompati dinding 2px; fase creep ikut diskalakan.
+- **`Scene#_collide` men-dispatch berdasarkan rect segar**, bukan snapshot awal pass — handler `onCollide` yang memindahkan entitas (knockback/teleport/respawn) tidak lagi memicu tabrakan hantu di posisi lama.
+- **`lineOfSight` tidak lagi memotong sudut diagonal** di antara dua sel terblokir — konsisten dengan aturan anti-corner-cutting `findPath`/`reachable`.
+- **FSM: event `change` kini dipancarkan sebelum `enter()`** — pola redirect-on-enter tidak lagi menghasilkan event di luar urutan yang menamai state yang sudah ditinggalkan.
+
+**NevGThree (`@adityadevid/nevgthree` 0.3.0)**
+- **`moveAndCollide3`**: sampling horizontal/vertikal dibatasi ukuran mover (anti-tunneling, kelas bug yang sama seperti NevG).
+- **`Scene3D#_collide`**: dispatch memakai box segar, bukan snapshot (pola yang sama seperti NevG).
+- **`Game3D`: scaler adaptif tidak lagi menaikkan DPR melewati tier `setQuality()` eksplisit** — pilihan `setQuality('low')` kini menjadi cap keras sampai pengguna mengganti kualitas.
+
 ## 0.7.1 — NevF 0.5.1 (dua perbaikan mesin animasi, ketahuan dari showcase)
 Rilis perbaikan cepat: halaman showcase baru (`examples/animation-showcase.html`, satu file, enam lab interaktif) membongkar dua bug yang lolos dari tes unit karena keduanya hanya muncul di browser sungguhan. **425 tes lulus (3 tes regresi baru)**.
 

@@ -480,7 +480,12 @@ export async function createNev(options = {}) {
       };
       const handlers = exported(method) ?? exported('ALL') ?? exported('DEFAULT');
       if (!handlers) {
-        const allow = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((m) => exported(m)).join(', ');
+        // Allow must list what this layer actually serves: HEAD is
+        // dispatched to the GET handler and OPTIONS is answered here.
+        const allowList = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((m) => exported(m));
+        if (allowList.includes('GET')) allowList.push('HEAD');
+        allowList.push('OPTIONS');
+        const allow = allowList.join(', ');
         if (method === 'OPTIONS') return new Response(null, { status: 204, headers: { allow } });
         return new Response(JSON.stringify({ error: 'Method Not Allowed', status: 405 }), {
           status: 405,
@@ -493,7 +498,14 @@ export async function createNev(options = {}) {
       const run = async (i) => {
         if (i >= chain.length) return c.send(await fn(c));
         let downstream;
-        const out = await chain[i](c, () => (downstream = run(i + 1)));
+        let called = false;
+        const out = await chain[i](c, () => {
+          // Same guard as nevb's App: a second next() must not run the
+          // final handler (and its side effects) twice.
+          if (called) throw new Error('next() called more than once');
+          called = true;
+          return (downstream = run(i + 1));
+        });
         if (out === undefined) return downstream ?? run(i + 1);
         return c.send(out);
       };
@@ -554,6 +566,15 @@ export async function createNev(options = {}) {
     } catch (err) {
       return renderFailure(c, err);
     }
+  });
+
+  // Non-GET requests that matched no action and no API route still deserve
+  // the site's HTML 404 page — without this catch-all they fall out of the
+  // chain into nevb's JSON 404 (e.g. a form posted to a wrong URL).
+  app.all('*', async (c) => {
+    if (c.path.startsWith('/__nev/')) return c.text('Not Found', 404);
+    if (/\.[a-z0-9]{1,8}$/i.test(c.path)) return c.text('Not Found', 404);
+    return renderSpec(c, notFoundSpec, { status: 404 });
   });
 
   return { app, config, pages, api: apiRoutes, importMap, packages, clientDir, root, dev };

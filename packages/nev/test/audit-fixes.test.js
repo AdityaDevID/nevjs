@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createNev, fileToPattern, parseEnv, exportSite, buildVercel, buildNetlify } from '../src/index.js';
-import { create } from '../src/cli.js';
+import { create, parseArgs } from '../src/cli.js';
 import { assertSafeOut, copyFiltered } from '../src/export.js';
 import { makeApp, cleanup, TMP } from './helpers.js';
 
@@ -338,5 +338,59 @@ describe('feature: nev check', () => {
     assert.ok(r.errors.some((e) => e.includes('public/secret.server.js')), r.errors.join('; '));
     assert.ok(r.warnings.some((w) => w.includes('orphan.server.js')), r.warnings.join('; '));
     assert.ok(r.warnings.some((w) => w.includes('`site` is not set')), r.warnings.join('; '));
+  });
+});
+
+// ---------------------------------------------------------------- 0.8.0
+describe('audit 0.8.0: API chain, allow header, page 404s, CLI, build', () => {
+  const apiFiles = {
+    'package.json': '{"type":"module"}',
+    'pages/index.js': page,
+    'api/counter.js': `let hits = 0;
+      export const middleware = [async (c, next) => { await next(); await next(); }];
+      export const post = (c) => c.json({ hits: ++hits });`,
+    'api/thing.js': `export const get = (c) => c.json({ ok: true });`,
+  };
+
+  test('API middleware calling next() twice does not run the handler twice', async () => {
+    const root = makeApp(apiFiles, 'api-double-next');
+    const { app } = await createNev({ root, silent: true });
+    const r = await app.request('/api/counter', { method: 'POST' });
+    assert.equal(r.status, 500, 'second next() throws, like nevb App');
+  });
+
+  test('405 Allow lists HEAD and OPTIONS alongside the exported methods', async () => {
+    const root = makeApp(apiFiles, 'api-allow');
+    const { app } = await createNev({ root, silent: true });
+    const r = await app.request('/api/thing', { method: 'DELETE' });
+    assert.equal(r.status, 405);
+    const allow = r.headers.get('allow');
+    assert.ok(allow.includes('GET') && allow.includes('HEAD') && allow.includes('OPTIONS'), allow);
+  });
+
+  test('POST to a page without an action gets the HTML 404 page', async () => {
+    const root = makeApp({ 'package.json': '{"type":"module"}', 'pages/index.js': page }, 'post-404');
+    const { app } = await createNev({ root, silent: true });
+    const r = await app.request('/', { method: 'POST' });
+    assert.equal(r.status, 404);
+    assert.match(r.headers.get('content-type'), /text\/html/);
+  });
+
+  test('CLI parseArgs understands attached short-flag values', () => {
+    assert.deepEqual(parseArgs(['-p8080']), { flags: { port: '8080' }, positional: [] });
+    assert.deepEqual(parseArgs(['-p', '8080']), { flags: { port: '8080' }, positional: [] });
+    assert.deepEqual(parseArgs(['--', 'x']), { flags: {}, positional: ['x'] });
+  });
+
+  test('nev build survives a symlink cycle in the project tree', async () => {
+    const root = makeApp({
+      'package.json': '{"type":"module"}',
+      'pages/index.js': page,
+      'public/robots.txt': 'User-agent: *',
+    }, 'build-cycle');
+    fs.symlinkSync('..', path.join(root, 'public', 'loop'));
+    const out = path.join(root, 'dist');
+    const r = await buildVercel({ root, out });
+    assert.ok(r.appFiles >= 1, 'build completes and copies the app');
   });
 });

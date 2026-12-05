@@ -41,21 +41,31 @@ export function productionClosure(deps, from) {
 
 function copyTree(src, dest, skip = () => false) {
   let count = 0;
-  const walk = (from, to) => {
+  const walk = (from, to, ancestors) => {
     fs.mkdirSync(to, { recursive: true });
     for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
       if (skip(entry.name, from)) continue;
       const a = path.join(from, entry.name);
       const b = path.join(to, entry.name);
-      const stat = entry.isSymbolicLink() ? fs.statSync(a) : null;
-      if (entry.isDirectory() || stat?.isDirectory()) walk(a, b);
-      else if (entry.isFile() || stat?.isFile()) {
+      let stat = null;
+      if (entry.isSymbolicLink()) {
+        try { stat = fs.statSync(a); } catch { continue; } // dangling link: skip
+      }
+      if (entry.isDirectory() || stat?.isDirectory()) {
+        // Never descend into a directory whose real path is already an
+        // ancestor of this walk — a stray symlink cycle (`ln -s .. loop`)
+        // would otherwise abort the whole build with a raw ELOOP.
+        let real;
+        try { real = fs.realpathSync(a); } catch { continue; }
+        if (ancestors.has(real)) continue;
+        walk(a, b, new Set([...ancestors, real]));
+      } else if (entry.isFile() || stat?.isFile()) {
         fs.copyFileSync(a, b);
         count++;
       }
     }
   };
-  walk(src, dest);
+  walk(src, dest, new Set([fs.realpathSync(src)]));
   return count;
 }
 

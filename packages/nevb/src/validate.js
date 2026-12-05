@@ -73,7 +73,17 @@ class Schema {
     if (value === null && this._nullable) return null;
     const empty = value === undefined || value === null || (ctx.coerce && value === '');
     if (empty) {
-      if (this._hasDefault) return typeof this._default === 'function' ? this._default() : this._default;
+      if (this._hasDefault) {
+        if (typeof this._default === 'function') return this._default();
+        // Object/array defaults must be cloned per parse: returning the
+        // shared reference would let one request's mutations leak into
+        // every later request validated by the same schema.
+        const d = this._default;
+        if (d && typeof d === 'object') {
+          try { return structuredClone(d); } catch { return d; }
+        }
+        return d;
+      }
       if (this._optional) return undefined;
       ctx.errors.push({ path, message: 'is required' });
       return undefined;

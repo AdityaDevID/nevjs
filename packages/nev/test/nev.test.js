@@ -308,10 +308,12 @@ describe('server: API routes', async () => {
   test('unsupported method → 405 with Allow; OPTIONS lists methods', async () => {
     const res = await req('/api/echo', { method: 'PUT' });
     assert.equal(res.status, 405);
-    assert.equal(res.headers.get('allow'), 'GET, POST, DELETE');
+    // Allow lists everything this layer actually serves: HEAD is dispatched
+    // to the GET handler and OPTIONS is answered by the layer itself.
+    assert.equal(res.headers.get('allow'), 'GET, POST, DELETE, HEAD, OPTIONS');
     const opt = await req('/api/echo', { method: 'OPTIONS' });
     assert.equal(opt.status, 204);
-    assert.equal(opt.headers.get('allow'), 'GET, POST, DELETE');
+    assert.equal(opt.headers.get('allow'), 'GET, POST, DELETE, HEAD, OPTIONS');
   });
 
   test('default export handles every method; params are available', async () => {

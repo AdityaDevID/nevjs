@@ -523,3 +523,37 @@ describe('animate: keamanan SSR', () => {
     assert.ok(out.includes('ssr-ok'));
   });
 });
+
+describe('animate 0.8.0: reverse & timeline ownership', () => {
+  test('reverse() on a fresh animation plays backward from the end', () => {
+    const o = { x: 0 };
+    const a = animate(o, { x: 100, duration: 1000, ease: 'linear', autoplay: false });
+    a.reverse();
+    pump(0, 100);
+    assert.equal(a.completed, false);
+    assert.ok(o.x < 100 && o.x > 80, `moving backward from the end, got x=${o.x}`);
+  });
+
+  test('a timeline pauses an autoplay child added to it', () => {
+    const o = { x: 0 };
+    const child = animate(o, { x: 100, duration: 1000, ease: 'linear' }); // autoplay
+    const tl = createTimeline({ autoplay: false });
+    tl.add(child, 0);
+    pump(0, 100, 200, 400);
+    assert.equal(o.x, 0, 'child must not run on its own ticker once owned by a timeline');
+    child.cancel();
+  });
+
+  test('a not-yet-started child does not clobber the previous child\u2019s state', () => {
+    const o = { x: 0 };
+    const tl = createTimeline({ autoplay: false });
+    tl.add({ targets: o, x: 50, duration: 500, ease: 'linear' }, 0);
+    tl.add({ targets: o, x: 100, duration: 500, ease: 'linear' }, 500);
+    tl.seek(250);
+    assert.equal(o.x, 25);
+    tl.seek(500);
+    assert.equal(o.x, 50, 'first child\u2019s end state holds until the second starts');
+    tl.seek(750);
+    assert.equal(o.x, 75);
+  });
+});

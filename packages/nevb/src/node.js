@@ -88,6 +88,15 @@ export function createNodeHandler(app) {
 export function listen(app, port = 3000, hostname) {
   const server = http.createServer(createNodeHandler(app));
   server.keepAliveTimeout = 65_000;
+  if (app.wsRoutes?.length) {
+    server.on('upgrade', (req, socket, head) => {
+      try {
+        app.handleUpgrade(req, socket, head);
+      } catch {
+        socket.destroy();
+      }
+    });
+  }
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     const done = () => {

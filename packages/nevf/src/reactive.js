@@ -151,7 +151,12 @@ export function computed(fn) {
   };
   if (currentOwner) currentOwner.cleanups.push(dispose);
   const refresh = () => {
-    o.disposed = false;
+    // A disposed computed stays dead: recomputing here would resubscribe
+    // it to its sources and resurrect reactivity inside a disposed tree.
+    if (o.disposed) {
+      o.dirty = false;
+      return;
+    }
     detach(o);
     const prev = activeObserver;
     activeObserver = o;
@@ -337,10 +342,18 @@ export function resource(fetcher, options = {}) {
       return result;
     } catch (err) {
       if (mine === ticket) error.set(err);
+      // The declared contract is Promise<T>: callers awaiting refetch()
+      // must see the rejection, not a silent undefined. (The error is
+      // still published on the error signal as well.)
+      throw err;
     } finally {
       if (mine === ticket) loading.set(false);
     }
   };
-  if (options.immediate !== false && !serverMode) refetch();
+  if (options.immediate !== false && !serverMode) {
+    // The automatic first fetch has no caller to reject to — its failure
+    // is reported through the error signal only.
+    refetch().catch(() => {});
+  }
   return { data, loading, error, refetch };
 }

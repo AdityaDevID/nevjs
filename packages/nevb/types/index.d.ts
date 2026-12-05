@@ -50,10 +50,39 @@ export class App {
   route(prefix: string, sub: App): this;
   onError(fn: (err: unknown, c: Context) => unknown): this;
   notFound(fn: (c: Context) => unknown): this;
+  wsRoutes: WSRoute[];
+  ws(path: string, handler: (conn: WebSocketConnection, ctx: { params: Record<string, string>; request: any }) => void, options?: WSRouteOptions): WSRoute;
+  handleUpgrade(req: any, socket: any, head?: Buffer): WebSocketConnection | null;
   fetch(request: Request, env?: any): Promise<Response>;
   request(pathOrUrl: string, init?: RequestInit): Promise<Response>;
   listen(port?: number, hostname?: string, callback?: (server: import('node:http').Server) => void): Promise<import('node:http').Server>;
 }
+export interface WSRouteOptions { maxPayload?: number; protocols?: string[] }
+export interface WSRoute {
+  path: string;
+  clients: Set<WebSocketConnection>;
+  broadcast(data: string | Uint8Array | ArrayBuffer, except?: WebSocketConnection | null): number;
+}
+export type WSEvent = 'message' | 'close' | 'error' | 'pong';
+export class WebSocketConnection {
+  params: Record<string, string>;
+  request: any;
+  protocol?: string;
+  maxPayload: number;
+  readyState: 0 | 1 | 2 | 3;
+  on(event: 'message', fn: (data: string | Buffer, isText: boolean) => void): this;
+  on(event: 'close', fn: (code: number, reason: string) => void): this;
+  on(event: 'error', fn: (err: Error) => void): this;
+  on(event: 'pong', fn: (payload: Buffer) => void): this;
+  on(event: WSEvent, fn: (...args: any[]) => void): this;
+  off(event: WSEvent, fn: (...args: any[]) => void): this;
+  send(data: string | Uint8Array | ArrayBuffer): boolean;
+  ping(payload?: string | Uint8Array): boolean;
+  close(code?: number, reason?: string): void;
+  terminate(): void;
+}
+export const WS_READY_STATE: { CONNECTING: 0; OPEN: 1; CLOSING: 2; CLOSED: 3 };
+export function acceptKey(key: string): string;
 export function createApp(options?: AppOptions): App;
 export function createNodeHandler(app: App): (req: any, res: any) => void;
 export function listen(app: App, port?: number, hostname?: string): Promise<import('node:http').Server>;

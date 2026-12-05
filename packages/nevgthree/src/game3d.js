@@ -91,6 +91,9 @@ export class Game3D extends Game {
     const [dpr, shadows] = table[level] ?? table.high;
     this.quality = table[level] ? level : 'high';
     this.maxDpr = Math.min(dpr, this.maxDprLimit);
+    // An explicit quality choice is a hard cap for the adaptive scaler:
+    // _adapt() may lower maxDpr freely but never raise it above this tier.
+    this.qualityDpr = this.maxDpr;
     if (this.renderer?.shadowMap) this.renderer.shadowMap.enabled = !!(this.shadows && shadows);
     this._applySize();
     this.emit('quality', this.quality);
@@ -107,9 +110,9 @@ export class Game3D extends Game {
       this.maxDpr = Math.max(0.75, this.maxDpr - 0.25);
       this._goodFor = 0;
       this._applySize();
-    } else if (fps >= this.fps * 0.95 && this.maxDpr < this.maxDprLimit) {
+    } else if (fps >= this.fps * 0.95 && this.maxDpr < (this.qualityDpr ?? this.maxDprLimit)) {
       if (++this._goodFor >= 5) {
-        this.maxDpr = Math.min(this.maxDprLimit, this.maxDpr + 0.25);
+        this.maxDpr = Math.min(this.qualityDpr ?? this.maxDprLimit, this.maxDpr + 0.25);
         this._goodFor = 0;
         this._applySize();
       }

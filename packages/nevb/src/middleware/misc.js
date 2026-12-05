@@ -86,7 +86,10 @@ export function cacheControl(o = {}) {
   const value = parts.filter(Boolean).join(', ');
   return async (c, next) => {
     const res = await next();
-    if (res && !res.headers.has('cache-control') && c.method !== 'POST') c.header('cache-control', value);
+    // A handler may have set its own Cache-Control via c.header(), which
+    // lives in c._headers until the final merge — check both places or the
+    // middleware would silently replace e.g. a handler's no-store.
+    if (res && !res.headers.has('cache-control') && !c._headers.has('cache-control') && c.method !== 'POST') c.header('cache-control', value);
     return res;
   };
 }

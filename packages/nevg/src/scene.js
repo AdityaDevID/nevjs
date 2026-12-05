@@ -140,7 +140,18 @@ export class Scene extends Emitter {
     const step = (axis, delta) => {
       if (delta === 0) return;
       const sign = delta > 0 ? 1 : -1;
-      const units = Math.floor(Math.abs(delta) / 4);
+      // The sample spacing must never exceed the mover's own size on this
+      // axis: with a fixed 4px step, a thin mover could jump clean over a
+      // thin wall without any sampled position overlapping it (tunneling).
+      const size = axis === 'x' ? e.w : e.h;
+      let stepSize = Math.min(4, Math.max(0.001, size));
+      let units = Math.floor(Math.abs(delta) / stepSize);
+      if (units > 8192) {
+        // Extreme displacements are sampled coarsely instead of looping
+        // forever; 8192 samples still catch any wall of sane thickness.
+        stepSize = Math.abs(delta) / 8192;
+        units = 8192;
+      }
       const advance = (amount) => {
         const nx = axis === 'x' ? e.x + amount : e.x;
         const ny = axis === 'y' ? e.y + amount : e.y;
@@ -150,11 +161,11 @@ export class Scene extends Emitter {
         return true;
       };
       let stopped = false;
-      for (let i = 0; i < units && !stopped; i++) stopped = !advance(4 * sign);
-      const rest = Math.abs(delta) - units * 4;
+      for (let i = 0; i < units && !stopped; i++) stopped = !advance(stepSize * sign);
+      const rest = Math.abs(delta) - units * stepSize;
       if (!stopped && rest > 0) stopped = !advance(rest * sign);
       if (stopped) {
-        for (const inc of [1, 0.25, 0.0625]) {
+        for (const inc of [stepSize / 4, stepSize / 16, stepSize / 64]) {
           while (advance(inc * sign)) {
           }
         }
@@ -223,7 +234,10 @@ export class Scene extends Emitter {
         const b = items[j];
         if (b.r.x >= a.r.x + a.r.w) break;
         if (a.e.dead || b.e.dead) continue;
-        if (rectsOverlap(a.r, b.r)) {
+        // Dispatch against FRESH rects, not the broadphase snapshot: an
+        // onCollide handler may have moved an entity (knockback, teleport,
+        // respawn) earlier in this same pass.
+        if (rectsOverlap(a.e.rect, b.e.rect)) {
           a.e.onCollide(b.e);
           b.e.onCollide(a.e);
           a.e.emit('collide', b.e);

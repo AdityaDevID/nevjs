@@ -52,6 +52,11 @@ export function parseArgs(argv) {
   const valued = new Set(['port', 'p', 'host', 'template', 'out', 'o', 'target']);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--') {
+      // Standard end-of-options: everything after `--` is positional.
+      positional.push(...argv.slice(i + 1));
+      break;
+    }
     if (a.startsWith('--') || (a.startsWith('-') && a.length === 2)) {
       let [key, value] = a.replace(/^-+/, '').split('=');
       if (key === 'p') key = 'port';
@@ -61,6 +66,18 @@ export function parseArgs(argv) {
         if (value === undefined) throw new Error(`Missing value for --${key}`);
       }
       flags[key] = value === undefined ? true : value;
+    } else if (a.startsWith('-') && a.length > 2 && /[a-zA-Z]/.test(a[1])) {
+      // Attached short-flag value, e.g. -p8080 (or -p=8080): without this
+      // branch the token was treated as the project folder name.
+      let key = a[1];
+      if (key === 'p') key = 'port';
+      if (key === 'o') key = 'out';
+      const rest = a.slice(2).replace(/^=/, '');
+      if (valued.has(key)) flags[key] = rest;
+      else {
+        flags[key] = true;
+        for (const ch of rest) flags[ch] = true;
+      }
     } else positional.push(a);
   }
   return { flags, positional };

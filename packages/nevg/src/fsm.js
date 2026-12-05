@@ -28,8 +28,12 @@ export class StateMachine extends Emitter {
     this.time = 0;
     this.history.push(name);
     if (this.history.length > 20) this.history.shift();
-    next.enter?.call(this.context, from, ...args);
+    // Emit 'change' BEFORE enter(): if enter() itself transitions (a common
+    // redirect-on-enter pattern), listeners must hear about this transition
+    // first — otherwise events arrive out of order and the last one names a
+    // state the machine has already left.
     this.emit('change', name, from);
+    next.enter?.call(this.context, from, ...args);
     return true;
   }
 

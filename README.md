@@ -42,7 +42,7 @@ Semuanya ES module murni, nol dependensi (kecuali saling memakai), Node ≥ 20.
 git clone https://github.com/AdityaDevID/nevjs.git
 cd nevjs
 npm install
-npm test                    # 425 tes untuk kelima paket
+npm test                    # 460 tes untuk kelima paket
 
 # bikin proyek fullstack baru
 node packages/nev/bin/nev.js create ../situs-saya
@@ -357,6 +357,14 @@ await app.listen(3000);
 - Auth & sesi: `session` `MemoryStore` `jwtAuth` `signJWT/verifyJWT` `hashPassword/verifyPassword` `compress` `csrf` `requestId` `basicAuth` `bearerAuth` `keyAuth` `timeout` `cacheControl` `etag` `health`.
 - Validasi `v`: `string number boolean object array union literal record tuple date url uuid` + `.nullable() .refine() .transform()`; `safeParse` tidak pernah melempar.
 - `rateLimit` bersifat in-memory per proses; pakai store bersama (Redis) bila memakai banyak instance.
+- **WebSocket (baru di 0.5.0)**: `app.ws(path, handler, { maxPayload?, protocols? })` — implementasi RFC 6455 dari nol (handshake, frame ter-masking, fragmentasi, ping/pong otomatis, close handshake, subprotocol). `listen()` memasang upgrade secara otomatis; pola rute mendukung `:param`. Handler menerima `conn` (`send/ping/close/on('message'|'close'|'error'|'pong')`, `conn.params`) dan nilai kembalian `app.ws()` menyediakan `clients` + `broadcast(data, except?)`:
+
+```js
+const room = app.ws('/room/:name', (conn, { params }) => {
+  conn.send(`selamat datang di ${params.name}`);
+  conn.on('message', (data) => room.broadcast(`${params.name}: ${data}`, conn));
+});
+```
 
 ---
 
@@ -509,7 +517,7 @@ Semua paket menyertakan deklarasi TypeScript (`types/index.d.ts`).
 
 ## Pengujian
 
-`npm test` menjalankan semua tes (**425 tes**, 117 suite): unit, HTTP nyata, dan Chromium via Playwright bila terpasang — jika tidak, tes browser dilewati.
+`npm test` menjalankan semua tes (**460 tes**, 130 suite): unit, HTTP nyata, dan Chromium via Playwright bila terpasang — jika tidak, tes browser dilewati.
 Per paket: `npm run test:f` (NevF), `test:b` (NevB), `test:g` (NevG), `test:g3` (NevGThree), `test:fullstack` (Nev).
 
 ## Kredit
@@ -517,7 +525,7 @@ Per paket: `npm run test:f` (NevF), `test:b` (NevB), `test:g` (NevG), `test:g3` 
 Nev.js dibuat oleh **AdityaDevID** ([@AdityaDevID](https://github.com/AdityaDevID)) dan dikembangkan bersama
 **AunuHost** — **Dwi Aunu Santoso** ([@AunuHost](https://github.com/AunuHost), AunuCore), collaborator:
 audit keamanan & correctness menyeluruh + fitur `nev check`, `keyAuth`, `createSelector`, `Timer` (0.6),
-dan mesin animasi premium NevF (0.7).
+dan mesin animasi premium NevF (0.7), audit correctness kedua + WebSocket NevB (0.8).
 
 ## Lisensi
 

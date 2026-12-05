@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   Game, Scene, Entity, Sprite, Tilemap, Assets, Input,
-  findPath, transition,
+  findPath, transition, lineOfSight, StateMachine,
 } from '../src/index.js';
 
 const mkGame = (opts = {}) => new Game({ raf: () => 0, caf: () => {}, ...opts });
@@ -224,5 +224,53 @@ describe('feature: Timer', () => {
     l.restart();
     assert.equal(l.elapsed, 0);
     assert.equal(l.running, true);
+  });
+});
+
+describe('regressions 0.8.0: collision & movement correctness', () => {
+  test('moveAndCollide does not tunnel a thin mover through a thin wall', () => {
+    const scene = new Scene();
+    scene.add(new Entity({ x: 102, y: 0, w: 2, h: 100, solid: true }));
+    const mover = scene.add(new Entity({ x: 0, y: 10, w: 2, h: 16 }));
+    const hit = scene.moveAndCollide(mover, 200, 0);
+    assert.equal(hit.x, true);
+    assert.ok(mover.x <= 100 + 1e-9, `stops flush at the wall, got ${mover.x}`);
+  });
+
+  test('_collide dispatches against fresh rects, not the broadphase snapshot', () => {
+    const scene = new Scene();
+    const a = scene.add(new Entity({ x: 0, y: 0, w: 30, h: 20 }));
+    const b = scene.add(new Entity({ x: 10, y: 0, w: 20, h: 20 }));
+    const c = scene.add(new Entity({ x: 25, y: 0, w: 20, h: 20 }));
+    const hits = [];
+    a.onCollide = (other) => {
+      hits.push(other === b ? 'a x b' : 'a x c');
+      if (other === b) a.x = 5000;
+    };
+    c.onCollide = (other) => { if (other === a) hits.push('c x a'); };
+    scene._collide();
+    assert.deepEqual(hits, ['a x b']);
+  });
+
+  test('lineOfSight does not cut diagonal corners (matches findPath rule)', () => {
+    const walls = new Set(['1,0', '0,1']);
+    const grid = { cols: 3, rows: 3, blocked: (c, r) => walls.has(`${c},${r}`) };
+    assert.equal(lineOfSight(grid, { col: 0, row: 0 }, { col: 1, row: 1 }), false);
+    assert.equal(lineOfSight(grid, { col: 0, row: 0 }, { col: 2, row: 2 }), false);
+    const open = { cols: 3, rows: 3, blocked: () => false };
+    assert.equal(lineOfSight(open, { col: 0, row: 0 }, { col: 2, row: 2 }), true);
+  });
+
+  test('FSM emits change in transition order when enter() redirects', () => {
+    const events = [];
+    const sm = new StateMachine({
+      a: {},
+      b: { enter() { sm.go('c'); } },
+      c: {},
+    }, 'a');
+    sm.on('change', (name) => events.push(name));
+    sm.go('b');
+    assert.equal(sm.current, 'c');
+    assert.deepEqual(events, ['b', 'c']);
   });
 });

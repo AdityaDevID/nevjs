@@ -99,3 +99,28 @@ describe('regressions: zero guards', () => {
     assert.ok(Number.isFinite(t.heightAt(0, 0)));
   });
 });
+
+describe('regressions 0.8.0: 3d movement & quality caps', () => {
+  test('moveAndCollide3 does not tunnel a thin mover through a thin wall', () => {
+    const s = new Scene3D();
+    const wall = new Entity3D({ size: [0.05, 2, 2], solid: true });
+    wall.position.set(1.045, 0, 0);
+    s.add(wall);
+    const mover = new Entity3D({ size: [0.05, 1, 0.05] });
+    mover.position.set(0.9, 0, 0);
+    s.add(mover);
+    const hit = s.moveAndCollide3(mover, 1, 0, 0);
+    assert.equal(hit.x, true);
+    assert.ok(mover.position.x < 1.02, `stops before the wall, got ${mover.position.x}`);
+  });
+
+  test('adaptive scaler never raises DPR above an explicit setQuality tier', () => {
+    const g = mkGame({ maxDpr: 2 });
+    g.setQuality('low');
+    assert.equal(g.maxDpr, 1);
+    g.stats.fps = g.fps;
+    for (let i = 0; i < 30; i++) { g._adaptAt = 0; g._adapt(); }
+    assert.equal(g.maxDpr, 1);
+    assert.equal(g.quality, 'low');
+  });
+});

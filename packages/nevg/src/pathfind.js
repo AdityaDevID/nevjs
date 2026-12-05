@@ -160,6 +160,8 @@ export function lineOfSight(grid, a, b) {
   for (;;) {
     if ((x0 !== a.col || y0 !== a.row) && grid.blocked(x0, y0)) return false;
     if (x0 === x1 && y0 === y1) return true;
+    const px = x0;
+    const py = y0;
     const e2 = 2 * err;
     if (e2 > -dy) {
       err -= dy;
@@ -169,6 +171,9 @@ export function lineOfSight(grid, a, b) {
       err += dx;
       y0 += sy;
     }
+    // A diagonal step must not cut the corner between two blocked cells —
+    // the same rule findPath/reachable enforce for diagonal movement.
+    if (x0 !== px && y0 !== py && (grid.blocked(px + sx, py) || grid.blocked(px, py + sy))) return false;
   }
 }
 

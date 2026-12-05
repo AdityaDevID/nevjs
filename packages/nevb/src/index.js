@@ -5,6 +5,7 @@ export { createNodeHandler, listen } from './node.js';
 export { parseCookies, serializeCookie } from './cookies.js';
 export { matchSegs, compile, splitPath } from './router.js';
 export { mimeFor } from './mime.js';
+export { WebSocketConnection, acceptKey, WS_READY_STATE } from './ws.js';
 export { v, validate } from './validate.js';
 export { logger } from './middleware/logger.js';
 export { cors } from './middleware/cors.js';

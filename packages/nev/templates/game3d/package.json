@@ -9,10 +9,10 @@
     "export": "nev export"
   },
   "dependencies": {
-    "@adityadevid/nevjs": "^0.7.1",
-    "@adityadevid/nevf": "^0.5.0",
-    "@adityadevid/nevg": "^0.3.0",
-    "@adityadevid/nevgthree": "^0.2.0",
+    "@adityadevid/nevjs": "^0.8.0",
+    "@adityadevid/nevf": "^0.6.0",
+    "@adityadevid/nevg": "^0.4.0",
+    "@adityadevid/nevgthree": "^0.3.0",
     "three": "^0.187.0"
   }
 }
