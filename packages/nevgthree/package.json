@@ -31,7 +31,7 @@
     "node": ">=20"
   },
   "peerDependencies": {
-    "@adityadevid/nevg": "^0.3.0",
+    "@adityadevid/nevg": "^0.4.0",
     "three": ">=0.160.0"
   },
   "author": "AdityaDevID",
