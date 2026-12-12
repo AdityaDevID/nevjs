@@ -535,6 +535,8 @@ Nev.js dibuat oleh **AdityaDevID** ([@AdityaDevID](https://github.com/AdityaDevI
 audit keamanan & correctness menyeluruh + fitur `nev check`, `keyAuth`, `createSelector`, `Timer` (0.6),
 dan mesin animasi premium NevF (0.7), audit correctness kedua + WebSocket NevB (0.8).
 
+Juga dikembangkan bersama **MrBakwan** ([@mrbakwan](https://github.com/mrbakwan)).
+
 ## Lisensi
 
 MIT © AdityaDevID & kontributor. Lihat [LICENSE](LICENSE).
