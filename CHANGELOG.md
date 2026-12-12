@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 — Nev (`@adityadevid/nevjs`)
+- CLI `nev` kini punya shebang (`#!/usr/bin/env node`), jadi jalan di Linux/Vercel.
+- Opsi baru `apiDir` (default `api`): nama folder API bisa diganti supaya tidak diambil alih Vercel pada deploy lewat Git. URL tetap `/api/*`.
+- `nev build --target vercel` memberi peringatan bila folder `api/` masih ada di root.
+
 ## 0.8.0 — NevB 0.5.0 WebSocket + audit correctness kedua (23 temuan)
 Dua bagian besar: **NevB akhirnya punya WebSocket** (fitur yang paling absen dari backend-nya), dan **audit menyeluruh kedua** atas kelima paket — 23 temuan baru yang semuanya direproduksi dulu sebelum diperbaiki, dikunci dengan tes regresi. **460 tes lulus (35 baru)**.
 

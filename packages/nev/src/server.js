@@ -65,7 +65,7 @@ export async function createNev(options = {}) {
   setPublicEnv(envInfo.public);
   const config = await loadConfig(root, options.config ?? {});
   const pages = scanPages(root);
-  const apiRoutes = scanApi(root);
+  const apiRoutes = scanApi(root, config.apiDir);
 
   const app = new App({
     trustProxy: !!config.trustProxy,
@@ -134,6 +134,7 @@ export async function createNev(options = {}) {
       base === 'middleware.mjs' ||
       base === 'package.json' ||
       segs[0] === 'api' ||
+      segs[0] === config.apiDir ||
       segs.includes('node_modules') ||
       segs.some((s) => s.startsWith('.'))
     );

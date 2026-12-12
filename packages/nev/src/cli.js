@@ -323,6 +323,9 @@ export async function main(argv) {
       const result = await exportSite({ root, out: typeof flags.out === 'string' ? flags.out : undefined, crawl: flags['no-crawl'] ? false : undefined, target: typeof flags.target === 'string' ? flags.target : undefined });
       for (const p of result.pages) console.log(`  ✓ ${p}`);
       for (const w of result.warnings) console.log(`  ! ${w}`);
+      if (result.out.includes('.vercel') && fs.existsSync(path.join(path.dirname(path.dirname(result.out)), 'api'))) {
+        console.log('  ! Vercel treats a root `api/` folder as its own functions on Git deploys. Rename it (e.g. `server-api/`) and set `apiDir` in nev.config.js.');
+      }
       for (const e of result.errors) console.error(`  ✗ ${e.path}  ${e.message}`);
       console.log(`\n  Exported ${result.pages.length} page${result.pages.length === 1 ? '' : 's'} (${result.files} files) → ${path.relative(process.cwd(), result.out) || '.'}`);
       console.log('  Serve it from the root of a domain (e.g. `npx serve out`). API routes are not part of a static export.\n');

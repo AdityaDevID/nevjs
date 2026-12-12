@@ -107,8 +107,8 @@ export function scanPages(root) {
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
 
-export function scanApi(root) {
-  const apiDir = path.join(root, 'api');
+export function scanApi(root, dirName = 'api') {
+  const apiDir = path.join(root, dirName);
   const routes = [];
   const seen = new Map();
   for (const rel of walk(apiDir)) {

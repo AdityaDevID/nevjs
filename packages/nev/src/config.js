@@ -20,6 +20,7 @@ const DEFAULTS = {
   trailingSlash: 'ignore',
   streaming: false,
   csrf: false,
+  apiDir: 'api',
   export: {},
 };
 
@@ -35,5 +36,10 @@ export async function loadConfig(root, overrides = {}) {
   }
   const merged = { ...DEFAULTS, ...user, ...overrides };
   merged.head = { ...DEFAULTS.head, ...(user.head ?? {}), ...(overrides.head ?? {}) };
+  const dir = merged.apiDir;
+  const reserved = ['pages', 'public', 'node_modules', ...merged.clientDirs];
+  if (typeof dir !== 'string' || !/^[A-Za-z0-9_-]+$/.test(dir) || reserved.includes(dir)) {
+    throw new Error(`[nev] invalid apiDir \"${dir}\": use a single folder name that is not one of ${reserved.join(', ')}`);
+  }
   return merged;
 }

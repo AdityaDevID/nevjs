@@ -4,7 +4,7 @@ import type { App, Context } from '@adityadevid/nevb';
 export interface NevConfig {
   title?: string; titleTemplate?: string; lang?: string;
   head?: { meta?: Record<string, any>[]; links?: Record<string, any>[]; scripts?: (string | Record<string, any>)[] };
-  clientDirs?: string[]; browserPackages?: string[]; port?: number; trustProxy?: boolean; maxBodySize?: number;
+  clientDirs?: string[]; apiDir?: string; browserPackages?: string[]; port?: number; trustProxy?: boolean; maxBodySize?: number;
   setup?: (app: App) => void | Promise<void>;
   site?: string; sitemap?: boolean; robots?: false | string | { disallow?: string[] };
   sitemapPaths?: (string | { path: string; lastmod?: string | Date; changefreq?: string; priority?: number })[] | (() => Promise<any[]> | any[]);

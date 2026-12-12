@@ -9,7 +9,7 @@
     "export": "nev export"
   },
   "dependencies": {
-    "@adityadevid/nevjs": "^0.8.0",
+    "@adityadevid/nevjs": "^0.8.1",
     "@adityadevid/nevf": "^0.6.0",
     "@adityadevid/nevg": "^0.4.0"
   }
