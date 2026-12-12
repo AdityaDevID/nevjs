@@ -1,4 +1,12 @@
-# Nev.js
+<p align="center">
+  <img src="assets/logo.svg" alt="Logo Nev.js" width="120">
+</p>
+
+<h1 align="center">Nev.js</h1>
+
+<p align="center">
+  <img src="assets/banner.png" alt="Nev.js: fullstack tanpa build step" width="100%">
+</p>
 
 [![CI](https://github.com/AdityaDevID/nevjs/actions/workflows/ci.yml/badge.svg)](https://github.com/AdityaDevID/nevjs/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" font-family="DejaVu Sans, Arial, sans-serif">
+<rect width="1280" height="640" fill="#101a3d"/>
+<path transform="translate(40 140) scale(.7)" d="M112 392V120h72l144 176V120h72v272h-72L184 216v176z" fill="#f4f7ff"/>
+<circle cx="344" cy="414" r="18" fill="#4ce0b3"/>
+<text x="430" y="300" font-size="130" font-weight="bold" fill="#f4f7ff">Nev.js</text>
+<text x="436" y="370" font-size="36" fill="#b8c4f0">Fullstack tanpa build step</text>
+<text x="436" y="450" font-size="28" font-family="DejaVu Sans Mono, monospace" fill="#4ce0b3">npx @adityadevid/nevjs create situs-saya</text>
+</svg>
